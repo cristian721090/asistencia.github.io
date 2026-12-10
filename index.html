@@ -215,24 +215,29 @@
       outline: none;
     }
 
-    .btn-stop-cam {
+    .cam-controls {
       position: absolute;
       top: 10px;
       right: 10px;
       z-index: 20;
+      display: none;
+      gap: 6px;
+    }
+
+    .cam-controls.show {
+      display: flex;
+    }
+
+    .btn-stop-cam,
+    .btn-switch-cam {
       background: rgba(15, 23, 42, 0.85);
       color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       border-radius: 6px;
       padding: 6px 10px;
       font-size: 0.75rem;
       font-weight: 600;
       cursor: pointer;
-      display: none;
-    }
-
-    .btn-stop-cam.show {
-      display: inline-block;
     }
 
     /* Formulario DNI */
@@ -468,7 +473,10 @@
         <!-- Contenedor del escáner QR -->
         <div class="scanner-box">
           <div id="reader"></div>
-          <button type="button" id="btnDetenerCam" class="btn-stop-cam">Detener cámara</button>
+          <div id="camControls" class="cam-controls">
+            <button type="button" id="btnCambiarCam" class="btn-switch-cam">🔄 Cambiar cámara</button>
+            <button type="button" id="btnDetenerCam" class="btn-stop-cam">Detener</button>
+          </div>
 
           <div id="scannerOverlay" class="scanner-overlay">
             <svg class="qr-hero-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -485,7 +493,8 @@
             </button>
 
             <select id="selectorCamara" class="camera-select" aria-label="Seleccionar cámara">
-              <option value="">Cámara predeterminada</option>
+              <option value="__trasera__">Cámara trasera (recomendada)</option>
+              <option value="__frontal__">Cámara frontal</option>
             </select>
           </div>
         </div>
@@ -575,12 +584,15 @@
     const elLista = document.getElementById('listaRegistros');
     const elContador = document.getElementById('contador');
     const elOverlay = document.getElementById('scannerOverlay');
+    const elCamControls = document.getElementById('camControls');
     const elBtnIniciarCam = document.getElementById('btnIniciarCam');
+    const elBtnCambiarCam = document.getElementById('btnCambiarCam');
     const elBtnDetenerCam = document.getElementById('btnDetenerCam');
     const elSelectorCamara = document.getElementById('selectorCamara');
 
     let html5QrCode = null;
     let camaraActiva = false;
+    let modoActual = '__trasera__';
     let ultimoScan = { dni: '', tiempo: 0 };
 
     function pad(n) {
@@ -749,19 +761,90 @@
         const camaras = await Html5Qrcode.getCameras();
         if (!camaras || camaras.length === 0) return;
 
+        const seleccionActual = elSelectorCamara.value || '__trasera__';
         elSelectorCamara.innerHTML = '';
+
+        const optTrasera = document.createElement('option');
+        optTrasera.value = '__trasera__';
+        optTrasera.textContent = 'Cámara trasera (recomendada)';
+        elSelectorCamara.appendChild(optTrasera);
+
+        const optFrontal = document.createElement('option');
+        optFrontal.value = '__frontal__';
+        optFrontal.textContent = 'Cámara frontal';
+        elSelectorCamara.appendChild(optFrontal);
+
         camaras.forEach((cam, idx) => {
           const opt = document.createElement('option');
           opt.value = cam.id;
           opt.textContent = cam.label || `Cámara ${idx + 1}`;
           elSelectorCamara.appendChild(opt);
         });
+
+        // Mantener la selección del usuario (por defecto siempre cámara trasera)
+        const existe = [...elSelectorCamara.options].some((o) => o.value === seleccionActual);
+        elSelectorCamara.value = existe ? seleccionActual : '__trasera__';
       } catch {
         // Sin permiso aún; se pedirá al pulsar el botón
       }
     }
 
-    async function iniciarEscaner() {
+    function onQrDetectado(textoLeido) {
+      const match = textoLeido.match(/\d{8}/);
+      if (!match) return;
+
+      const dniLeido = match[0];
+      const ahoraMs = Date.now();
+      // Evitar lecturas repetidas en menos de 3 segundos
+      if (ultimoScan.dni === dniLeido && (ahoraMs - ultimoScan.tiempo) < 3000) {
+        return;
+      }
+      ultimoScan = { dni: dniLeido, tiempo: ahoraMs };
+
+      elDni.value = dniLeido;
+      registrarMarcacion();
+    }
+
+    async function arrancarConIntentos(seleccion) {
+      const opcionesScan = { fps: 10, qrbox: { width: 220, height: 220 } };
+      const intentos = [];
+
+      if (seleccion === '__trasera__' || !seleccion) {
+        // Forzar cámara trasera primero; si es laptop sin cámara trasera, cae a la disponible
+        intentos.push({ facingMode: { exact: 'environment' } });
+        intentos.push({ facingMode: 'environment' });
+        intentos.push({ facingMode: 'user' });
+      } else if (seleccion === '__frontal__') {
+        intentos.push({ facingMode: { exact: 'user' } });
+        intentos.push({ facingMode: 'user' });
+      } else {
+        intentos.push({ deviceId: { exact: seleccion } });
+        intentos.push({ facingMode: 'environment' });
+      }
+
+      let ultimoError = null;
+      for (const configCam of intentos) {
+        try {
+          await html5QrCode.start(configCam, opcionesScan, onQrDetectado, () => {});
+          return;
+        } catch (err) {
+          ultimoError = err;
+        }
+      }
+
+      // Último recurso: usar el ID directo de la cámara trasera o primera disponible
+      const camaras = await Html5Qrcode.getCameras();
+      if (camaras && camaras.length > 0) {
+        const trasera = camaras.find((c) => /back|rear|trasera|environment|posterior/i.test(c.label || ''));
+        const elegida = (seleccion === '__frontal__') ? camaras[0] : (trasera || camaras[camaras.length - 1]);
+        await html5QrCode.start(elegida.id, opcionesScan, onQrDetectado, () => {});
+        return;
+      }
+
+      throw ultimoError || new Error('No se encontró ninguna cámara.');
+    }
+
+    async function iniciarEscaner(modoForzado = null) {
       if (typeof Html5Qrcode === 'undefined') {
         mostrarAlerta('El escáner QR requiere conexión para cargar la librería. Puedes escribir el DNI manualmente.', 'error');
         return;
@@ -772,40 +855,32 @@
           html5QrCode = new Html5Qrcode('reader');
         }
 
-        const camId = elSelectorCamara.value;
-        const configCam = camId ? { deviceId: { exact: camId } } : { facingMode: 'environment' };
+        if (camaraActiva) {
+          await html5QrCode.stop();
+          camaraActiva = false;
+        }
+
+        const seleccion = modoForzado || elSelectorCamara.value || '__trasera__';
+        modoActual = seleccion;
 
         elOverlay.classList.add('hidden');
-        elBtnDetenerCam.classList.add('show');
+        elCamControls.classList.add('show');
 
-        await html5QrCode.start(
-          configCam,
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          (textoLeido) => {
-            const match = textoLeido.match(/\d{8}/);
-            if (!match) return;
-
-            const dniLeido = match[0];
-            const ahoraMs = Date.now();
-            // Evitar lecturas repetidas en menos de 3 segundos
-            if (ultimoScan.dni === dniLeido && (ahoraMs - ultimoScan.tiempo) < 3000) {
-              return;
-            }
-            ultimoScan = { dni: dniLeido, tiempo: ahoraMs };
-
-            elDni.value = dniLeido;
-            registrarMarcacion();
-          },
-          () => {}
-        );
+        await arrancarConIntentos(seleccion);
 
         camaraActiva = true;
         cargarCamaras();
       } catch (err) {
         elOverlay.classList.remove('hidden');
-        elBtnDetenerCam.classList.remove('show');
+        elCamControls.classList.remove('show');
         mostrarAlerta('No se pudo abrir la cámara. Verifica los permisos o ingresa el DNI manualmente.', 'error');
       }
+    }
+
+    async function cambiarCamara() {
+      const siguiente = (modoActual === '__frontal__') ? '__trasera__' : '__frontal__';
+      elSelectorCamara.value = siguiente;
+      await iniciarEscaner(siguiente);
     }
 
     async function detenerEscaner() {
@@ -815,7 +890,7 @@
         } catch {}
       }
       camaraActiva = false;
-      elBtnDetenerCam.classList.remove('show');
+      elCamControls.classList.remove('show');
       elOverlay.classList.remove('hidden');
     }
 
@@ -831,7 +906,8 @@
 
     document.getElementById('btnCsv').addEventListener('click', descargarCSV);
     document.getElementById('btnBorrar').addEventListener('click', borrarRegistros);
-    elBtnIniciarCam.addEventListener('click', iniciarEscaner);
+    elBtnIniciarCam.addEventListener('click', () => iniciarEscaner());
+    elBtnCambiarCam.addEventListener('click', cambiarCamara);
     elBtnDetenerCam.addEventListener('click', detenerEscaner);
 
     actualizarReloj();
