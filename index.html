@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control de Alumnos y Personal</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --navy: #0f172a;
+      --navy-2: #1e293b;
+      --red: #1d4ed8;
+      --red-bright: #2563eb;
+      --red-dark: #1e40af;
+      --red-soft: #60a5fa;
+      --green: #16a34a;
+      --green-dark: #15803d;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px 14px 36px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .wrapper {
+      width: 100%;
+      max-width: 450px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+      overflow: hidden;
+    }
+
+    /* Encabezado rojo igual al diseño */
+    .card-tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 16px;
+      font-size: 0.875rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: var(--red);
+      border-bottom: 2px solid var(--red);
+      background: #ffffff;
+    }
+
+    .card-body {
+      padding: 22px;
+    }
+
+    /* Reloj compacto */
+    .clock-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .clock-bar .fecha-txt {
+      text-transform: capitalize;
+    }
+
+    .clock-bar .hora-txt {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* Mensaje de estado */
+    .alerta {
+      display: none;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .alerta.show {
+      display: flex;
+    }
+
+    .alerta.ok {
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+    }
+
+    .alerta.error {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    /* Caja del escáner QR */
+    .scanner-box {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      min-height: 285px;
+      background: var(--navy);
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #reader {
+      width: 100%;
+    }
+
+    .scanner-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--navy);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      z-index: 10;
+    }
+
+    .scanner-overlay.hidden {
+      display: none;
+    }
+
+    .qr-hero-icon {
+      width: 52px;
+      height: 52px;
+      color: var(--red-soft);
+      margin-bottom: 14px;
+    }
+
+    .scanner-title {
+      color: #ffffff;
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .scanner-sub {
+      color: #94a3b8;
+      font-size: 0.78rem;
+      margin-bottom: 18px;
+    }
+
+    .btn-scanner {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--red-bright);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 26px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-scanner:hover {
+      background: var(--red);
+    }
+
+    .camera-select {
+      margin-top: 14px;
+      width: 100%;
+      max-width: 290px;
+      background: var(--navy-2);
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.78rem;
+      outline: none;
+    }
+
+    .btn-stop-cam {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.85);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: none;
+    }
+
+    .btn-stop-cam.show {
+      display: inline-block;
+    }
+
+    /* Formulario DNI */
+    .field-label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+
+    .dni-input {
+      width: 100%;
+      padding: 12px 14px;
+      font-size: 1.125rem;
+      color: var(--text);
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      outline: none;
+      margin-bottom: 14px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .dni-input::placeholder {
+      color: #94a3b8;
+    }
+
+    .dni-input:focus {
+      border-color: var(--red-bright);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+
+    .btn-primary {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--red);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 13px 16px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.05s;
+    }
+
+    .btn-primary:hover {
+      background: var(--red-dark);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.99);
+    }
+
+    .scan-hint {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 14px;
+    }
+
+    /* Desplegable de ayuda */
+    details.help-box {
+      margin-top: 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+    }
+
+    details.help-box summary {
+      font-weight: 600;
+      color: #334155;
+      cursor: pointer;
+    }
+
+    details.help-box ol {
+      margin-top: 8px;
+      padding-left: 18px;
+      line-height: 1.6;
+    }
+
+    .card-footer {
+      background: #f9fafb;
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .card-footer strong {
+      color: var(--red);
+    }
+
+    /* Tarjeta de registros guardados */
+    .records-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .records-header h2 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .badge-count {
+      background: #dbeafe;
+      color: var(--red);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .records-body {
+      padding: 16px 20px 20px;
+    }
+
+    .actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .btn-csv,
+    .btn-clear {
+      border: none;
+      border-radius: 8px;
+      padding: 11px 12px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .btn-csv {
+      background: var(--blue);
+    }
+    .btn-csv:hover {
+      background: var(--blue-dark);
+    }
+
+    .btn-clear {
+      background: #64748b;
+    }
+    .btn-clear:hover {
+      background: #475569;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 300px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+
+    th, td {
+      padding: 9px 6px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: #334155;
+      position: sticky;
+      top: 0;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .pill-entrada {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .pill-salida {
+      background: #ffedd5;
+      color: #9a3412;
+    }
+
+    .empty-row {
+      color: var(--muted);
+      padding: 18px;
+      font-size: 0.86rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrapper">
+    <!-- Tarjeta principal: diseño idéntico al escáner -->
+    <section class="card">
+      <div class="card-tab">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm10 0h2v2h-2v-2zm2 2h2v2h-2v-2zm-2 2h2v2h-2v-2zm4-4h2v6h-2v-6zm-6-2h4v2h-4v-2z"/>
+        </svg>
+        CONTROL DE ALUMNOS Y PERSONAL
+      </div>
+
+      <div class="card-body">
+        <div class="clock-bar">
+          <span id="fecha" class="fecha-txt">Cargando fecha...</span>
+          <span id="hora" class="hora-txt">00:00:00</span>
+        </div>
+
+        <div id="alerta" class="alerta" role="status" aria-live="polite"></div>
+
+        <!-- Contenedor del escáner QR -->
+        <div class="scanner-box">
+          <div id="reader"></div>
+          <button type="button" id="btnDetenerCam" class="btn-stop-cam">Detener cámara</button>
+
+          <div id="scannerOverlay" class="scanner-overlay">
+            <svg class="qr-hero-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm10 0h2v2h-2v-2zm2 2h2v2h-2v-2zm-2 2h2v2h-2v-2zm4-4h2v6h-2v-6zm-6-2h4v2h-4v-2z"/>
+            </svg>
+            <p class="scanner-title">Escáner de carnets</p>
+            <p class="scanner-sub">Pulsa el botón y acepta el permiso de cámara</p>
+
+            <button type="button" id="btnIniciarCam" class="btn-scanner">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
+              </svg>
+              Iniciar escáner QR
+            </button>
+
+            <select id="selectorCamara" class="camera-select" aria-label="Seleccionar cámara">
+              <option value="">Cámara predeterminada</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Formulario DNI -->
+        <form id="formAsistencia" novalidate>
+          <label for="dni" class="field-label">Nro. de Identidad (DNI)</label>
+          <input
+            type="text"
+            id="dni"
+            class="dni-input"
+            inputmode="numeric"
+            maxlength="8"
+            placeholder="Ej: 23456789"
+            autocomplete="off"
+          >
+
+          <button type="submit" class="btn-primary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm-1.1 14.3L6.7 12.1l1.4-1.4 2.8 2.8 5.9-5.9 1.4 1.4z"/>
+            </svg>
+            Registrar Asistencia
+          </button>
+
+          <p class="scan-hint">⚡ Detección rápida — acerca o aleja el carnet</p>
+        </form>
+
+        <details class="help-box">
+          <summary>¿Problemas con la cámara?</summary>
+          <ol>
+            <li>Cierra otras apps que usen la cámara (Zoom, Teams, WhatsApp).</li>
+            <li>Pulsa <strong>Iniciar escáner QR</strong> y acepta el permiso en tu navegador.</li>
+            <li>En celular, el escáner requiere abrir la página por <strong>HTTPS</strong> (GitHub Pages ya incluye HTTPS).</li>
+            <li>Siempre puedes escribir el DNI de 8 dígitos manualmente arriba.</li>
+          </ol>
+        </details>
+      </div>
+
+      <div class="card-footer">
+        Modo sin conexión · Los registros se guardan en <strong>este navegador</strong>
+      </div>
+    </section>
+
+    <!-- Tarjeta de registros locales y descarga CSV -->
+    <section class="card">
+      <div class="records-header">
+        <h2>Registros marcados</h2>
+        <span id="contador" class="badge-count">0 registros</span>
+      </div>
+
+      <div class="records-body">
+        <div class="actions-grid">
+          <button type="button" id="btnCsv" class="btn-csv">Descargar CSV</button>
+          <button type="button" id="btnBorrar" class="btn-clear">Borrar registros</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>DNI</th>
+                <th>Tipo</th>
+                <th>Fecha</th>
+                <th>Hora</th>
+              </tr>
+            </thead>
+            <tbody id="listaRegistros">
+              <tr>
+                <td colspan="4" class="empty-row">No hay registros todavía.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Librería ligera para escáner QR (si no hay internet, el ingreso manual sigue funcionando) -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script>
+    const STORAGE_KEY = 'control_asistencia_registros_v1';
+
+    const elHora = document.getElementById('hora');
+    const elFecha = document.getElementById('fecha');
+    const elDni = document.getElementById('dni');
+    const elAlerta = document.getElementById('alerta');
+    const elLista = document.getElementById('listaRegistros');
+    const elContador = document.getElementById('contador');
+    const elOverlay = document.getElementById('scannerOverlay');
+    const elBtnIniciarCam = document.getElementById('btnIniciarCam');
+    const elBtnDetenerCam = document.getElementById('btnDetenerCam');
+    const elSelectorCamara = document.getElementById('selectorCamara');
+
+    let html5QrCode = null;
+    let camaraActiva = false;
+    let ultimoScan = { dni: '', tiempo: 0 };
+
+    function pad(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function obtenerFechaHoraLocal() {
+      const ahora = new Date();
+      const fecha = `${ahora.getFullYear()}-${pad(ahora.getMonth() + 1)}-${pad(ahora.getDate())}`;
+      const hora = `${pad(ahora.getHours())}:${pad(ahora.getMinutes())}:${pad(ahora.getSeconds())}`;
+      return { ahora, fecha, hora };
+    }
+
+    function actualizarReloj() {
+      const { ahora, hora } = obtenerFechaHoraLocal();
+      elHora.textContent = hora;
+      elFecha.textContent = ahora.toLocaleDateString('es-PE', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+    }
+
+    function cargarRegistros() {
+      try {
+        const datos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        return Array.isArray(datos) ? datos : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function guardarRegistros(registros) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(registros));
+    }
+
+    let timerAlerta = null;
+    function mostrarAlerta(texto, tipo) {
+      elAlerta.textContent = texto;
+      elAlerta.className = `alerta show ${tipo}`;
+      clearTimeout(timerAlerta);
+      timerAlerta = setTimeout(() => {
+        elAlerta.className = 'alerta';
+      }, 4500);
+    }
+
+    function renderizarRegistros() {
+      const registros = cargarRegistros();
+      elContador.textContent = `${registros.length} ${registros.length === 1 ? 'registro' : 'registros'}`;
+      elLista.innerHTML = '';
+
+      if (registros.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 4;
+        td.className = 'empty-row';
+        td.textContent = 'No hay registros todavía.';
+        tr.appendChild(td);
+        elLista.appendChild(tr);
+        return;
+      }
+
+      [...registros].reverse().forEach((reg) => {
+        const tr = document.createElement('tr');
+
+        const tdDni = document.createElement('td');
+        tdDni.textContent = reg.dni;
+
+        const tdTipo = document.createElement('td');
+        const pill = document.createElement('span');
+        pill.className = `pill ${reg.tipo === 'ENTRADA' ? 'pill-entrada' : 'pill-salida'}`;
+        pill.textContent = reg.tipo;
+        tdTipo.appendChild(pill);
+
+        const tdFecha = document.createElement('td');
+        tdFecha.textContent = reg.fecha;
+
+        const tdHora = document.createElement('td');
+        tdHora.textContent = reg.hora;
+
+        tr.append(tdDni, tdTipo, tdFecha, tdHora);
+        elLista.appendChild(tr);
+      });
+    }
+
+    function determinarTipoAutomatico(dni, fechaHoy) {
+      const registros = cargarRegistros();
+      const tieneEntradaHoy = registros.some(
+        (r) => r.dni === dni && r.fecha === fechaHoy && r.tipo === 'ENTRADA'
+      );
+      return tieneEntradaHoy ? 'SALIDA' : 'ENTRADA';
+    }
+
+    function registrarMarcacion(tipoForzado = null) {
+      const dni = elDni.value.trim();
+
+      if (!/^\d{8}$/.test(dni)) {
+        mostrarAlerta('Ingresa un DNI válido de exactamente 8 dígitos.', 'error');
+        elDni.focus();
+        return;
+      }
+
+      const { fecha, hora } = obtenerFechaHoraLocal();
+      const tipo = tipoForzado || determinarTipoAutomatico(dni, fecha);
+
+      const registros = cargarRegistros();
+      registros.push({ dni, tipo, fecha, hora });
+      guardarRegistros(registros);
+
+      elDni.value = '';
+      elDni.focus();
+      renderizarRegistros();
+      mostrarAlerta(`✓ ${tipo} registrada para DNI ${dni} (${hora})`, 'ok');
+    }
+
+    function descargarCSV() {
+      const registros = cargarRegistros();
+      if (registros.length === 0) {
+        mostrarAlerta('No hay registros para descargar.', 'error');
+        return;
+      }
+
+      const lineas = ['dni,tipo,fecha,hora'];
+      registros.forEach((r) => {
+        lineas.push(`${r.dni},${r.tipo},${r.fecha},${r.hora}`);
+      });
+
+      const contenido = lineas.join('\r\n') + '\r\n';
+      const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const { fecha } = obtenerFechaHoraLocal();
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = `asistencia_${fecha}.csv`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      document.body.removeChild(enlace);
+      URL.revokeObjectURL(url);
+
+      mostrarAlerta(`CSV descargado con ${registros.length} registro(s).`, 'ok');
+    }
+
+    function borrarRegistros() {
+      const registros = cargarRegistros();
+      if (registros.length === 0) {
+        mostrarAlerta('No hay registros para borrar.', 'error');
+        return;
+      }
+
+      const ok = confirm(
+        `¿Seguro que deseas borrar los ${registros.length} registros guardados en este navegador? Esta acción no se puede deshacer.`
+      );
+      if (!ok) return;
+
+      localStorage.removeItem(STORAGE_KEY);
+      renderizarRegistros();
+      mostrarAlerta('Todos los registros fueron borrados.', 'ok');
+    }
+
+    // --- Escáner QR ---
+    async function cargarCamaras() {
+      if (typeof Html5Qrcode === 'undefined') return;
+      try {
+        const camaras = await Html5Qrcode.getCameras();
+        if (!camaras || camaras.length === 0) return;
+
+        elSelectorCamara.innerHTML = '';
+        camaras.forEach((cam, idx) => {
+          const opt = document.createElement('option');
+          opt.value = cam.id;
+          opt.textContent = cam.label || `Cámara ${idx + 1}`;
+          elSelectorCamara.appendChild(opt);
+        });
+      } catch {
+        // Sin permiso aún; se pedirá al pulsar el botón
+      }
+    }
+
+    async function iniciarEscaner() {
+      if (typeof Html5Qrcode === 'undefined') {
+        mostrarAlerta('El escáner QR requiere conexión para cargar la librería. Puedes escribir el DNI manualmente.', 'error');
+        return;
+      }
+
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode('reader');
+        }
+
+        const camId = elSelectorCamara.value;
+        const configCam = camId ? { deviceId: { exact: camId } } : { facingMode: 'environment' };
+
+        elOverlay.classList.add('hidden');
+        elBtnDetenerCam.classList.add('show');
+
+        await html5QrCode.start(
+          configCam,
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (textoLeido) => {
+            const match = textoLeido.match(/\d{8}/);
+            if (!match) return;
+
+            const dniLeido = match[0];
+            const ahoraMs = Date.now();
+            // Evitar lecturas repetidas en menos de 3 segundos
+            if (ultimoScan.dni === dniLeido && (ahoraMs - ultimoScan.tiempo) < 3000) {
+              return;
+            }
+            ultimoScan = { dni: dniLeido, tiempo: ahoraMs };
+
+            elDni.value = dniLeido;
+            registrarMarcacion();
+          },
+          () => {}
+        );
+
+        camaraActiva = true;
+        cargarCamaras();
+      } catch (err) {
+        elOverlay.classList.remove('hidden');
+        elBtnDetenerCam.classList.remove('show');
+        mostrarAlerta('No se pudo abrir la cámara. Verifica los permisos o ingresa el DNI manualmente.', 'error');
+      }
+    }
+
+    async function detenerEscaner() {
+      if (html5QrCode && camaraActiva) {
+        try {
+          await html5QrCode.stop();
+        } catch {}
+      }
+      camaraActiva = false;
+      elBtnDetenerCam.classList.remove('show');
+      elOverlay.classList.remove('hidden');
+    }
+
+    // Eventos
+    elDni.addEventListener('input', () => {
+      elDni.value = elDni.value.replace(/\D/g, '').slice(0, 8);
+    });
+
+    document.getElementById('formAsistencia').addEventListener('submit', (e) => {
+      e.preventDefault();
+      registrarMarcacion();
+    });
+
+    document.getElementById('btnCsv').addEventListener('click', descargarCSV);
+    document.getElementById('btnBorrar').addEventListener('click', borrarRegistros);
+    elBtnIniciarCam.addEventListener('click', iniciarEscaner);
+    elBtnDetenerCam.addEventListener('click', detenerEscaner);
+
+    actualizarReloj();
+    setInterval(actualizarReloj, 1000);
+    renderizarRegistros();
+    cargarCamaras();
+  </script>
+</body>
+</html>
