@@ -786,26 +786,28 @@
     }
 
     async function cargarCamaras() {
-      if (typeof Html5Qrcode === 'undefined') return [];
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
       try {
-        const raw = await Html5Qrcode.getCameras();
-        if (!raw || raw.length === 0) return [];
+        // enumerateDevices solo lista: no abre otra cámara encima de la que está activa
+        const dispositivos = await navigator.mediaDevices.enumerateDevices();
+        const raw = dispositivos
+          .filter((d) => d.kind === 'videoinput' && d.deviceId)
+          .map((d) => ({ id: d.deviceId, label: d.label }));
+        if (raw.length === 0) return [];
 
         camarasDisponibles = ordenarCamaras(raw);
         const seleccionPrevia = elSelectorCamara.value;
         elSelectorCamara.innerHTML = '';
 
-        const optAuto = document.createElement('option');
-        optAuto.value = '__trasera__';
-        optAuto.textContent = 'Cámara trasera (automática)';
-        elSelectorCamara.appendChild(optAuto);
-
-        camarasDisponibles.forEach((cam, idx) => {
+        const agregar = (valor, texto) => {
           const opt = document.createElement('option');
-          opt.value = cam.id;
-          opt.textContent = cam.label || `Cámara ${idx + 1}`;
+          opt.value = valor;
+          opt.textContent = texto;
           elSelectorCamara.appendChild(opt);
-        });
+        };
+        agregar('__trasera__', 'Cámara trasera (automática)');
+        agregar('__frontal__', 'Cámara frontal');
+        camarasDisponibles.forEach((cam, idx) => agregar(cam.id, cam.label || `Cámara ${idx + 1}`));
 
         const existe = [...elSelectorCamara.options].some((o) => o.value === seleccionPrevia);
         elSelectorCamara.value = existe ? seleccionPrevia : '__trasera__';
@@ -859,22 +861,9 @@
       } else if (seleccion === '__frontal__') {
         intentos.push({ facingMode: 'user' });
       } else {
-        // Primero obtener cámaras reales para elegir la trasera por su ID exacto
-        const cams = await cargarCamaras();
-        const trasera = cams.find((c) => /back|rear|environment|trasera|posterior/i.test(c.label || ''));
-        if (trasera) {
-          intentos.push(trasera.id);
-        }
-        // Luego facingMode environment (string simple, requerido por html5-qrcode)
+        // El navegador elige la trasera principal (no la macro ni la gran angular)
+        intentos.push({ facingMode: { exact: 'environment' } });
         intentos.push({ facingMode: 'environment' });
-        // Si hay varias cámaras sin etiqueta clara en celular, la última suele ser la trasera
-        if (cams.length > 1) {
-          intentos.push(cams[cams.length - 1].id);
-        }
-        if (cams.length > 0) {
-          intentos.push(cams[0].id);
-        }
-        intentos.push({ facingMode: 'user' });
       }
 
       let ultimoError = null;
@@ -883,11 +872,12 @@
           html5QrCode = new Html5Qrcode('reader', false);
           await html5QrCode.start(cam, opcionesScan, onQrDetectado, () => {});
           camaraActiva = true;
-          camaraActualId = (typeof cam === 'string') ? cam : null;
-          await cargarCamaras();
-          if (camaraActualId) {
-            elSelectorCamara.value = camaraActualId;
+          try {
+            camaraActualId = html5QrCode.getRunningTrackSettings().deviceId || null;
+          } catch {
+            camaraActualId = null;
           }
+          await cargarCamaras();
           return;
         } catch (err) {
           ultimoError = err;
@@ -946,7 +936,6 @@
     actualizarReloj();
     setInterval(actualizarReloj, 1000);
     renderizarRegistros();
-    cargarCamaras();
   </script>
 </body>
 </html>
